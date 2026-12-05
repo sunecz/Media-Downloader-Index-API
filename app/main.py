@@ -4,6 +4,7 @@ from litestar import Litestar
 from litestar.di import Provide
 from litestar.openapi.config import OpenAPIConfig
 from litestar.openapi.plugins import SwaggerRenderPlugin
+from litestar.openapi.spec import Server
 from litestar.logging import LoggingConfig
 from litestar.config.cors import CORSConfig
 from app.logging_config import LOGGING_CONFIG
@@ -37,7 +38,7 @@ def create_app() -> Litestar:
         version=config.api_version,
         description=config.api_description,
         path="/docs",
-        servers=[],
+        servers=[Server(url=config.base_path or "/")],
         render_plugins=[
             SwaggerRenderPlugin(path="/docs"),
         ],
