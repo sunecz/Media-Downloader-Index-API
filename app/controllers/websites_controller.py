@@ -37,7 +37,7 @@ class WebsitesController(Controller):
 
     @get(
         path="/{website:str}/programs",
-        description="Get active programs available on demand, from the given website",
+        description="Get active programs available on demand or of unknown availability, from the given website",
         summary="Get available programs by website",
         middleware=[CacheMiddleware()],
     )

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 import logging
-from sqlalchemy import Select, Text, bindparam, func, select, tuple_
+from sqlalchemy import Select, Text, bindparam, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncConnection
 from app.db.models import Program, ProgramAvailability, Source
 from app.models import (
@@ -23,7 +23,11 @@ class ProgramListPagination:
 _listed = (
     Program.active,  # Plain column: IS TRUE would not match the partial indexes
     Program.title.is_not(None),
-    Program.availability == ProgramAvailability.VOD,
+    # Unknown availability stays listed. The literal (not a bind parameter) matches the partial indexes in generic plans
+    or_(
+        Program.availability.is_(None),
+        Program.availability == bindparam("vod", ProgramAvailability.VOD, literal_execute=True),
+    ),
 )
 
 

@@ -17,7 +17,7 @@ class ProgramsController(Controller):
 
     @get(
         path="/",
-        description="Get active programs available on demand, from all websites",
+        description="Get active programs available on demand or of unknown availability, from all websites",
         summary="Get available programs",
         middleware=[CacheMiddleware()],
     )
