@@ -2,6 +2,7 @@ from dataclasses import dataclass
 import logging
 from sqlalchemy import Select, Text, bindparam, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncConnection
+from app.db import get_dataset_version
 from app.db.models import Program, ProgramAvailability, Source
 from app.models import (
     CursorPaginationResult,
@@ -29,6 +30,11 @@ _listed = (
         Program.availability == bindparam("vod", ProgramAvailability.VOD, literal_execute=True),
     ),
 )
+
+
+# Totals by source id (None = all websites) for one dataset version, so paging counts once, not per page
+_totals: dict[int | None, int] = {}
+_totals_version: int | None = None
 
 
 class ProgramsService:
@@ -63,7 +69,7 @@ class ProgramsService:
 
         return query
 
-    async def _get_programs_total(
+    async def _count_programs(
         self,
         conn: AsyncConnection,
         source_id: int | None,
@@ -74,6 +80,32 @@ class ProgramsService:
             query = query.where(Program.source_id == source_id)
 
         return int(await conn.scalar(query) or 0)
+
+    async def _get_programs_total(
+        self,
+        conn: AsyncConnection,
+        source_id: int | None,
+    ) -> int:
+        global _totals_version
+
+        # Read before counting: a count newer than its version is only recounted once more
+        version = await get_dataset_version(conn)
+
+        if version is None or (_totals_version is not None and version < _totals_version):
+            return await self._count_programs(conn, source_id)
+
+        if version != _totals_version:
+            _totals.clear()
+            _totals_version = version
+
+        if (total := _totals.get(source_id)) is None:
+            total = await self._count_programs(conn, source_id)
+
+            # A newer version may have replaced the cache while counting
+            if version == _totals_version:
+                _totals[source_id] = total
+
+        return total
 
     async def get_programs(
         self,
