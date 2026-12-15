@@ -46,7 +46,24 @@ class ProgramsService:
     ) -> Select:
         # Plain columns match the title indexes; lower()/COLLATE would not
         query = (
-            select(Program.uid, Program.uri, Program.title, Program.type, Source.name)
+            select(
+                Program.uid,
+                Program.uri,
+                Program.title,
+                Program.type,
+                Source.name,
+                Program.description,
+                Program.image,
+                Program.year,
+                Program.age_rating,
+                Program.availability,
+                Program.date_published,
+                Program.duration,
+                Program.start_date,
+                Program.end_date,
+                Program.number_of_seasons,
+                Program.number_of_episodes,
+            )
             .join(Source, Source.id == Program.source_id)
             .where(*_listed)
             .order_by(Program.title, Program.uri)
@@ -132,8 +149,29 @@ class ProgramsService:
         )
 
         programs = [
-            ProgramModel(uid=uid, source=name, uri=uri, title=title, type=type_)
-            for uid, uri, title, type_, name in result
+            ProgramModel(
+                uid=uid,
+                source=name,
+                uri=uri,
+                title=title,
+                type=type_,
+                description=description,
+                image=image,
+                year=year,
+                age_rating=age_rating,
+                availability=None if availability is None else availability.value,
+                date_published=date_published,
+                duration=None if duration is None else int(
+                    duration.total_seconds()),
+                start_date=start_date,
+                end_date=end_date,
+                number_of_seasons=number_of_seasons,
+                number_of_episodes=number_of_episodes,
+            )
+            for (uid, uri, title, type_, name, description, image, year,
+                 age_rating, availability, date_published, duration,
+                 start_date, end_date, number_of_seasons,
+                 number_of_episodes) in result
         ]
 
         total_count = len(programs)

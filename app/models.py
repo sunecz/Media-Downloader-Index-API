@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 from litestar.params import Parameter
 from msgspec import Struct, Meta
@@ -47,6 +47,26 @@ class Program(Struct):
     title: Annotated[str, Meta(description="Title of the program")]
     type: Annotated[str, Meta(
         description="Type of the program (e.g. movie, tv_series)")]
+    description: Annotated[str | None, Meta(
+        description="Description of the program")]
+    image: Annotated[str | None, Meta(description="URI of the program's image")]
+    year: Annotated[int | None, Meta(description="Year of the release")]
+    age_rating: Annotated[int | None, Meta(
+        description="Age rating of the program, if the source states it")]
+    availability: Annotated[str | None, Meta(
+        description="Where the program plays: vod (on demand), epg (only in a TV schedule), null if unknown")]
+    date_published: Annotated[datetime | None, Meta(
+        description="Date and time of the publication, movies only")]
+    duration: Annotated[int | None, Meta(
+        description="Duration in seconds, movies only")]
+    start_date: Annotated[date | None, Meta(
+        description="Date of the first broadcast, TV series only")]
+    end_date: Annotated[date | None, Meta(
+        description="Date of the last broadcast, TV series only")]
+    number_of_seasons: Annotated[int | None, Meta(
+        description="Number of seasons, TV series only")]
+    number_of_episodes: Annotated[int | None, Meta(
+        description="Number of episodes, TV series only")]
 
 
 class ProgramList(Struct):
