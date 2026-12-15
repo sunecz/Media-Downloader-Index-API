@@ -6,7 +6,7 @@ INDEXER_REF=551aded15b367bd90cf486315600dfbc67c24e1f
 POSTGRES_IMAGE=postgres:18.7-alpine3.24
 SQLACODEGEN=sqlacodegen==4.0.4
 PSYCOPG='psycopg[binary]==3.3.9'
-TABLES=dataset_meta,source,program
+TABLES=dataset_meta,source,program,episode
 MIGRATION_PATH=app/core/src/main/resources/db/migration
 
 usage() {

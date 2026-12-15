@@ -3,7 +3,7 @@ import logging
 from sqlalchemy import Select, Text, bindparam, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncConnection
 from app.db import get_dataset_version
-from app.db.models import Program, ProgramAvailability, Source
+from app.db.models import Program, ProgramAvailability, ProgramType, Source
 from app.models import (
     CursorPaginationResult,
     Program as ProgramModel,
@@ -46,7 +46,7 @@ class ProgramsService:
     ) -> Select:
         # Plain columns match the title indexes; lower()/COLLATE would not
         query = (
-            select(Program.uri, Program.title, Program.type, Source.name)
+            select(Program.uid, Program.uri, Program.title, Program.type, Source.name)
             .join(Source, Source.id == Program.source_id)
             .where(*_listed)
             .order_by(Program.title, Program.uri)
@@ -107,6 +107,20 @@ class ProgramsService:
 
         return total
 
+    async def resolve_series_id(
+        self,
+        conn: AsyncConnection,
+        uid: str,
+    ) -> int | None:
+        """Id of a listed TV series, None if there is none."""
+        return await conn.scalar(
+            select(Program.id).where(
+                *_listed,
+                Program.uid == uid,
+                Program.type == ProgramType.TV_SERIES,
+            )
+        )
+
     async def get_programs(
         self,
         conn: AsyncConnection,
@@ -118,8 +132,8 @@ class ProgramsService:
         )
 
         programs = [
-            ProgramModel(source=name, uri=uri, title=title, type=type_)
-            for uri, title, type_, name in result
+            ProgramModel(uid=uid, source=name, uri=uri, title=title, type=type_)
+            for uid, uri, title, type_, name in result
         ]
 
         total_count = len(programs)

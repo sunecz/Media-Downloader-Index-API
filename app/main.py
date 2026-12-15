@@ -13,6 +13,8 @@ from app.controllers import ProgramsController, WebsitesController
 from app.dependencies import (
     get_cursor_pagination,
     get_decoded_cursor_pagination,
+    get_decoded_episode_cursor_pagination,
+    get_episodes_service,
     get_programs_service,
     get_sources_service,
 )
@@ -62,9 +64,11 @@ def create_app() -> Litestar:
         dependencies={
             "db": Provide(get_db_connection),
             "programs_service": Provide(get_programs_service),
+            "episodes_service": Provide(get_episodes_service),
             "sources_service": Provide(get_sources_service),
             "cursor_pagination": Provide(get_cursor_pagination),
             "decoded_cursor_pagination": Provide(get_decoded_cursor_pagination),
+            "decoded_episode_cursor_pagination": Provide(get_decoded_episode_cursor_pagination),
         },
         on_startup=[start_db, start_cache],
         on_shutdown=[stop_cache, stop_db],

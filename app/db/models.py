@@ -11,6 +11,13 @@ class Base(DeclarativeBase):
     pass
 
 
+class EpisodeAvailability(str, enum.Enum):
+    FREE = 'free'
+    ACCOUNT = 'account'
+    PAID = 'paid'
+    UNAVAILABLE = 'unavailable'
+
+
 class ProgramAvailability(str, enum.Enum):
     VOD = 'vod'
     EPG = 'epg'
@@ -88,3 +95,38 @@ class Program(Base):
     availability: Mapped[Optional[ProgramAvailability]] = mapped_column(Enum(ProgramAvailability, values_callable=lambda cls: [member.value for member in cls], name='program_availability'))
 
     source: Mapped['Source'] = relationship('Source', back_populates='program')
+    episode: Mapped[list['Episode']] = relationship('Episode', back_populates='program')
+
+
+class Episode(Base):
+    __tablename__ = 'episode'
+    __table_args__ = (
+        CheckConstraint('number >= 0', name='episode_number_range'),
+        CheckConstraint("program_type = 'tv_series'::program_type", name='episode_program_is_series'),
+        CheckConstraint('season >= 0', name='episode_season_range'),
+        CheckConstraint("uid ~ '^[0-9a-z]{16}$'::text", name='episode_uid_format'),
+        ForeignKeyConstraint(['program_id', 'program_type'], ['program.id', 'program.type'], ondelete='CASCADE', name='episode_program_fk'),
+        PrimaryKeyConstraint('id', name='episode_pkey'),
+        UniqueConstraint('uid', name='episode_uid_key'),
+        UniqueConstraint('uri', name='episode_uri_key')
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True, start=1, increment=1, minvalue=1, maxvalue=9223372036854775807, cycle=False, cache=1), primary_key=True, autoincrement=True)
+    uid: Mapped[str] = mapped_column(Text, nullable=False)
+    uri: Mapped[str] = mapped_column(Text, nullable=False)
+    program_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    program_type: Mapped[ProgramType] = mapped_column(Enum(ProgramType, values_callable=lambda cls: [member.value for member in cls], name='program_type'), nullable=False, server_default=text("'tv_series'::program_type"))
+    extra: Mapped[object] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text('true'))
+    modified_at: Mapped[datetime.datetime] = mapped_column(DateTime(True), nullable=False)
+    synced_at: Mapped[datetime.datetime] = mapped_column(DateTime(True), nullable=False)
+    title: Mapped[Optional[str]] = mapped_column(Text)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    image: Mapped[Optional[str]] = mapped_column(Text)
+    season: Mapped[Optional[int]] = mapped_column(Integer)
+    number: Mapped[Optional[int]] = mapped_column(Integer)
+    date_published: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime(True))
+    duration: Mapped[Optional[datetime.timedelta]] = mapped_column(INTERVAL)
+    availability: Mapped[Optional[EpisodeAvailability]] = mapped_column(Enum(EpisodeAvailability, values_callable=lambda cls: [member.value for member in cls], name='episode_availability'))
+
+    program: Mapped['Program'] = relationship('Program', back_populates='episode')
