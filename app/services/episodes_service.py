@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from sqlalchemy import ColumnElement, ColumnExpressionArgument, Integer, Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, ColumnExpressionArgument, Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 from app.db.models import Episode, EpisodeAvailability
 from app.models import (
@@ -63,18 +63,15 @@ class EpisodesService:
         query = (
             select(
                 Episode.id,
+                Episode.uid,
                 Episode.uri,
                 Episode.title,
-                Episode.description,
-                Episode.image,
                 Episode.season,
                 Episode.number,
                 Episode.date_published,
                 Episode.duration,
                 Episode.availability,
                 func.jsonb_extract_path_text(Episode.extra, "group"),
-                func.jsonb_extract_path_text(
-                    Episode.extra, "ageRating").cast(Integer),
             )
             .where(*_listed(program_id))
             .order_by(Episode.season, Episode.number, Episode.id)
@@ -109,18 +106,17 @@ class EpisodesService:
         if has_more:
             last = rows[-1]
             next_cursor = encode_cursor(EpisodeCursor(
-                season=last[5],
-                number=last[6],
+                season=last[4],
+                number=last[5],
                 id=last[0],
             ))
 
         return EpisodeList(
             episodes=[
                 EpisodeModel(
+                    uid=uid,
                     uri=uri,
                     title=title,
-                    description=description,
-                    image=image,
                     season=season,
                     number=number,
                     date_published=date_published,
@@ -128,10 +124,9 @@ class EpisodesService:
                         duration.total_seconds()),
                     availability=None if availability is None else availability.value,
                     group=group,
-                    age_rating=age_rating,
                 )
-                for _, uri, title, description, image, season, number,
-                date_published, duration, availability, group, age_rating in rows
+                for _, uid, uri, title, season, number,
+                date_published, duration, availability, group in rows
             ],
             total=total,
             pagination=CursorPaginationResult(

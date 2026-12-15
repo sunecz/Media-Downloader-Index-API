@@ -52,15 +52,10 @@ class ProgramsService:
                 Program.title,
                 Program.type,
                 Source.name,
-                Program.description,
-                Program.image,
                 Program.year,
                 Program.age_rating,
-                Program.availability,
                 Program.date_published,
                 Program.duration,
-                Program.start_date,
-                Program.end_date,
                 Program.number_of_seasons,
                 Program.number_of_episodes,
             )
@@ -155,22 +150,16 @@ class ProgramsService:
                 uri=uri,
                 title=title,
                 type=type_,
-                description=description,
-                image=image,
                 year=year,
                 age_rating=age_rating,
-                availability=None if availability is None else availability.value,
                 date_published=date_published,
                 duration=None if duration is None else int(
                     duration.total_seconds()),
-                start_date=start_date,
-                end_date=end_date,
                 number_of_seasons=number_of_seasons,
                 number_of_episodes=number_of_episodes,
             )
-            for (uid, uri, title, type_, name, description, image, year,
-                 age_rating, availability, date_published, duration,
-                 start_date, end_date, number_of_seasons,
+            for (uid, uri, title, type_, name, year, age_rating,
+                 date_published, duration, number_of_seasons,
                  number_of_episodes) in result
         ]
 
