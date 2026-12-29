@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import timedelta
 import logging
 from sqlalchemy import Select, Text, bindparam, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -21,6 +22,9 @@ class ProgramListPagination:
     after: ProgramCursor | None = None
 
 
+# A failed fetch may be a false alarm
+_INACCESSIBLE_GRACE = timedelta(days=3)
+
 _listed = (
     Program.active,  # Plain column: IS TRUE would not match the partial indexes
     Program.title.is_not(None),
@@ -28,6 +32,10 @@ _listed = (
     or_(
         Program.availability.is_(None),
         Program.availability == bindparam("vod", ProgramAvailability.VOD, literal_execute=True),
+    ),
+    or_(
+        Program.inaccessible_since.is_(None),
+        Program.inaccessible_since > func.now() - _INACCESSIBLE_GRACE,
     ),
 )
 
