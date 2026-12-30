@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from sqlalchemy import ColumnElement, ColumnExpressionArgument, Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncConnection
+from app.cache.version import VersionedCache
 from app.db.models import Episode, EpisodeAvailability
 from app.models import (
     CursorPaginationResult,
@@ -52,7 +53,21 @@ def _after(cursor: EpisodeCursor) -> ColumnElement[bool]:
     )
 
 
+# Totals by program id, so paging counts once, not per page
+_totals: VersionedCache[int, int] = VersionedCache()
+
+
 class EpisodesService:
+
+    async def _count_episodes(
+        self,
+        conn: AsyncConnection,
+        program_id: int,
+    ) -> int:
+        return int(await conn.scalar(
+            select(func.count()).select_from(Episode).where(
+                *_listed(program_id))
+        ) or 0)
 
     def _query_get_episodes(
         self,
@@ -96,10 +111,8 @@ class EpisodesService:
         rows = result.all()
         has_more = len(rows) > pagination.size
         rows = rows[:pagination.size]
-        total = int(await conn.scalar(
-            select(func.count()).select_from(Episode).where(
-                *_listed(program_id))
-        ) or 0)
+        total = await _totals.get(
+            conn, program_id, lambda: self._count_episodes(conn, program_id))
 
         next_cursor = None
 

@@ -3,8 +3,8 @@ from datetime import timedelta
 import logging
 from sqlalchemy import Select, Text, bindparam, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncConnection
-from app.db import get_dataset_version
 from app.db.models import Program, ProgramAvailability, ProgramType, Source
+from app.cache.version import VersionedCache
 from app.models import (
     CursorPaginationResult,
     Program as ProgramModel,
@@ -40,9 +40,8 @@ _listed = (
 )
 
 
-# Totals by source id (None = all websites) for one dataset version, so paging counts once, not per page
-_totals: dict[int | None, int] = {}
-_totals_version: int | None = None
+# Totals by source id (None = all websites), so paging counts once, not per page
+_totals: VersionedCache[int | None, int] = VersionedCache()
 
 
 class ProgramsService:
@@ -178,7 +177,8 @@ class ProgramsService:
         if pagination is not None:
             list_size = total_count
             size = pagination.size
-            total_count = await self._get_programs_total(conn, source_id)
+            total_count = await _totals.get(
+                conn, source_id, lambda: self._count_programs(conn, source_id))
 
             if list_size > size:
                 programs = programs[:size]
