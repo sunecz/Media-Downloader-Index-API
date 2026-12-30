@@ -3,8 +3,8 @@ from typing import Optional
 import datetime
 import enum
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKeyConstraint, Identity, Integer, PrimaryKeyConstraint, SmallInteger, Text, UniqueConstraint, text
-from sqlalchemy.dialects.postgresql import INTERVAL, JSONB
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, Date, DateTime, Enum, ForeignKeyConstraint, Identity, Integer, PrimaryKeyConstraint, SmallInteger, Table, Text, UniqueConstraint, text
+from sqlalchemy.dialects.postgresql import ARRAY, INTERVAL, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 class Base(DeclarativeBase):
@@ -29,6 +29,20 @@ class ProgramType(str, enum.Enum):
     TV_SERIES = 'tv_series'
 
 
+class Country(Base):
+    __tablename__ = 'country'
+    __table_args__ = (
+        CheckConstraint("code ~ '^[A-Z]{2}([A-Z]{2})?$'::text", name='country_code_format'),
+        PrimaryKeyConstraint('code', name='country_pkey')
+    )
+
+    code: Mapped[str] = mapped_column(Text, primary_key=True)
+    title: Mapped[str] = mapped_column(Text(collation='name_order'), nullable=False)
+    aliases: Mapped[list[str]] = mapped_column(ARRAY(Text()), nullable=False, server_default=text("'{}'::text[]"))
+
+    program: Mapped[list['Program']] = relationship('Program', secondary='program_country', back_populates='country')
+
+
 class DatasetMeta(Base):
     __tablename__ = 'dataset_meta'
     __table_args__ = (
@@ -39,6 +53,20 @@ class DatasetMeta(Base):
     id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     bumped_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime(True))
+
+
+class Genre(Base):
+    __tablename__ = 'genre'
+    __table_args__ = (
+        PrimaryKeyConstraint('id', name='genre_pkey'),
+        UniqueConstraint('slug', name='genre_slug_key')
+    )
+
+    id: Mapped[int] = mapped_column(Integer, Identity(always=True, start=1, increment=1, minvalue=1, maxvalue=2147483647, cycle=False, cache=1), primary_key=True, autoincrement=True)
+    slug: Mapped[str] = mapped_column(Text, nullable=False)
+    title: Mapped[str] = mapped_column(Text(collation='name_order'), nullable=False)
+
+    program: Mapped[list['Program']] = relationship('Program', secondary='program_genre', back_populates='genre')
 
 
 class Source(Base):
@@ -52,7 +80,28 @@ class Source(Base):
     name: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[Optional[str]] = mapped_column(Text(collation='name_order'))
 
+    person: Mapped[list['Person']] = relationship('Person', back_populates='source')
     program: Mapped[list['Program']] = relationship('Program', back_populates='source')
+
+
+class Person(Base):
+    __tablename__ = 'person'
+    __table_args__ = (
+        CheckConstraint("uid ~ '^[0-9a-z]{16}$'::text", name='person_uid_format'),
+        ForeignKeyConstraint(['source_id'], ['source.id'], name='person_source_id_fkey'),
+        PrimaryKeyConstraint('id', name='person_pkey'),
+        UniqueConstraint('source_id', 'key', name='person_source_key'),
+        UniqueConstraint('uid', name='person_uid_key')
+    )
+
+    id: Mapped[int] = mapped_column(Integer, Identity(always=True, start=1, increment=1, minvalue=1, maxvalue=2147483647, cycle=False, cache=1), primary_key=True, autoincrement=True)
+    uid: Mapped[str] = mapped_column(Text, nullable=False)
+    source_id: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    key: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str] = mapped_column(Text(collation='name_order'), nullable=False)
+
+    source: Mapped['Source'] = relationship('Source', back_populates='person')
+    program_credit: Mapped[list['ProgramCredit']] = relationship('ProgramCredit', back_populates='person')
 
 
 class Program(Base):
@@ -94,8 +143,11 @@ class Program(Base):
     inaccessible_since: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime(True))
     availability: Mapped[Optional[ProgramAvailability]] = mapped_column(Enum(ProgramAvailability, values_callable=lambda cls: [member.value for member in cls], name='program_availability'))
 
+    country: Mapped[list['Country']] = relationship('Country', secondary='program_country', back_populates='program')
+    genre: Mapped[list['Genre']] = relationship('Genre', secondary='program_genre', back_populates='program')
     source: Mapped['Source'] = relationship('Source', back_populates='program')
     episode: Mapped[list['Episode']] = relationship('Episode', back_populates='program')
+    program_credit: Mapped[list['ProgramCredit']] = relationship('ProgramCredit', back_populates='program')
 
 
 class Episode(Base):
@@ -130,3 +182,40 @@ class Episode(Base):
     availability: Mapped[Optional[EpisodeAvailability]] = mapped_column(Enum(EpisodeAvailability, values_callable=lambda cls: [member.value for member in cls], name='episode_availability'))
 
     program: Mapped['Program'] = relationship('Program', back_populates='episode')
+
+
+t_program_country = Table(
+    'program_country', Base.metadata,
+    Column('program_id', BigInteger, primary_key=True),
+    Column('country_code', Text, primary_key=True),
+    ForeignKeyConstraint(['country_code'], ['country.code'], name='program_country_country_code_fkey'),
+    ForeignKeyConstraint(['program_id'], ['program.id'], ondelete='CASCADE', name='program_country_program_id_fkey'),
+    PrimaryKeyConstraint('program_id', 'country_code', name='program_country_pkey')
+)
+
+
+class ProgramCredit(Base):
+    __tablename__ = 'program_credit'
+    __table_args__ = (
+        ForeignKeyConstraint(['person_id'], ['person.id'], name='program_credit_person_id_fkey'),
+        ForeignKeyConstraint(['program_id'], ['program.id'], ondelete='CASCADE', name='program_credit_program_id_fkey'),
+        PrimaryKeyConstraint('program_id', 'role', 'person_id', name='program_credit_pkey')
+    )
+
+    program_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    role: Mapped[str] = mapped_column(Text, primary_key=True)
+    person_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    position: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+
+    person: Mapped['Person'] = relationship('Person', back_populates='program_credit')
+    program: Mapped['Program'] = relationship('Program', back_populates='program_credit')
+
+
+t_program_genre = Table(
+    'program_genre', Base.metadata,
+    Column('program_id', BigInteger, primary_key=True),
+    Column('genre_id', Integer, primary_key=True),
+    ForeignKeyConstraint(['genre_id'], ['genre.id'], name='program_genre_genre_id_fkey'),
+    ForeignKeyConstraint(['program_id'], ['program.id'], ondelete='CASCADE', name='program_genre_program_id_fkey'),
+    PrimaryKeyConstraint('program_id', 'genre_id', name='program_genre_pkey')
+)

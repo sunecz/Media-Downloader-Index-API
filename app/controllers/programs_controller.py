@@ -7,6 +7,7 @@ from app.models import (
     DecodedCursorPagination,
     DecodedEpisodeCursorPagination,
     EpisodeList,
+    ProgramDetail,
     ProgramList,
 )
 from app.services import EpisodesService, ProgramsService
@@ -50,6 +51,38 @@ class ProgramsController(Controller):
                 status_code=HTTP_500_INTERNAL_SERVER_ERROR
             )
 
+
+    @get(
+        path="/{uid:str}",
+        description="Get details of a program returned by the programs endpoints",
+        summary="Get a program",
+        middleware=[CacheMiddleware()],
+    )
+    async def get_program(
+        self,
+        uid: str,
+        db: AsyncConnection,
+        programs_service: ProgramsService,
+    ) -> ProgramDetail:
+        try:
+            program = await programs_service.get_program(db, uid)
+
+            if program is None:
+                raise HTTPException(
+                    detail="Program not found",
+                    status_code=HTTP_404_NOT_FOUND,
+                )
+
+            return program
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.exception(e)
+
+            raise HTTPException(
+                detail="Internal server error: An unexpected error occurred",
+                status_code=HTTP_500_INTERNAL_SERVER_ERROR
+            )
 
     @get(
         path="/{uid:str}/episodes",

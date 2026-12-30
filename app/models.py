@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 from litestar.params import Parameter
 from msgspec import Struct, Meta
@@ -58,6 +58,23 @@ class Program(Struct, omit_defaults=True):
         description="Number of seasons, TV series only")] = None
     number_of_episodes: Annotated[int | None, Meta(
         description="Number of episodes, TV series only")] = None
+
+
+class Country(Struct):
+    code: Annotated[str, Meta(
+        description="ISO 3166-1 alpha-2 code, ISO 3166-3 for former countries, ZZ if unknown")]
+    title: Annotated[str, Meta(description="Name of the country")]
+
+
+class ProgramDetail(Program, omit_defaults=True):
+    description: Annotated[str | None, Meta(description="Description of the program")] = None
+    image: Annotated[str | None, Meta(description="URL of the image")] = None
+    start_date: Annotated[date | None, Meta(description="Start date, TV series only")] = None
+    end_date: Annotated[date | None, Meta(description="End date, TV series only")] = None
+    genres: Annotated[list[str], Meta(description="Genres")] = []
+    countries: Annotated[list[Country], Meta(description="Countries of origin")] = []
+    actors: Annotated[list[str], Meta(description="Actors")] = []
+    directors: Annotated[list[str], Meta(description="Directors")] = []
 
 
 class ProgramList(Struct):

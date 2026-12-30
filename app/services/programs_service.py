@@ -3,12 +3,25 @@ from datetime import timedelta
 import logging
 from sqlalchemy import Select, Text, bindparam, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncConnection
-from app.db.models import Program, ProgramAvailability, ProgramType, Source
 from app.cache.version import VersionedCache
+from app.db.models import (
+    Country,
+    Genre,
+    Person,
+    Program,
+    ProgramAvailability,
+    ProgramCredit,
+    ProgramType,
+    Source,
+    t_program_country,
+    t_program_genre,
+)
 from app.models import (
+    Country as CountryModel,
     CursorPaginationResult,
     Program as ProgramModel,
     ProgramCursor,
+    ProgramDetail,
     ProgramList,
 )
 from app.utils import encode_cursor
@@ -100,31 +113,82 @@ class ProgramsService:
 
         return int(await conn.scalar(query) or 0)
 
-    async def _get_programs_total(
+    async def get_program(
         self,
         conn: AsyncConnection,
-        source_id: int | None,
-    ) -> int:
-        global _totals_version
+        uid: str,
+    ) -> ProgramDetail | None:
+        """Details of a listed program, None if there is none."""
+        row = (await conn.execute(
+            select(
+                Program.id,
+                Program.uid,
+                Program.uri,
+                Program.title,
+                Program.type,
+                Source.name,
+                Program.year,
+                Program.age_rating,
+                Program.date_published,
+                Program.duration,
+                Program.number_of_seasons,
+                Program.number_of_episodes,
+                Program.description,
+                Program.image,
+                Program.start_date,
+                Program.end_date,
+            )
+            .join(Source, Source.id == Program.source_id)
+            .where(*_listed, Program.uid == uid)
+        )).one_or_none()
 
-        # Read before counting: a count newer than its version is only recounted once more
-        version = await get_dataset_version(conn)
+        if row is None:
+            return None
 
-        if version is None or (_totals_version is not None and version < _totals_version):
-            return await self._count_programs(conn, source_id)
+        genres = await conn.scalars(
+            select(Genre.title)
+            .join(t_program_genre, t_program_genre.c.genre_id == Genre.id)
+            .where(t_program_genre.c.program_id == row.id)
+            .order_by(Genre.title)
+        )
 
-        if version != _totals_version:
-            _totals.clear()
-            _totals_version = version
+        countries = await conn.execute(
+            select(Country.code, Country.title)
+            .join(t_program_country, t_program_country.c.country_code == Country.code)
+            .where(t_program_country.c.program_id == row.id)
+            .order_by(Country.title)
+        )
 
-        if (total := _totals.get(source_id)) is None:
-            total = await self._count_programs(conn, source_id)
+        credits = (await conn.execute(
+            select(ProgramCredit.role, Person.name)
+            .join(Person, Person.id == ProgramCredit.person_id)
+            .where(ProgramCredit.program_id == row.id)
+            .order_by(ProgramCredit.role, ProgramCredit.position)
+        )).all()
 
-            # A newer version may have replaced the cache while counting
-            if version == _totals_version:
-                _totals[source_id] = total
-
-        return total
+        return ProgramDetail(
+            uid=row.uid,
+            source=row.name,
+            uri=row.uri,
+            title=row.title,
+            type=row.type,
+            year=row.year,
+            age_rating=row.age_rating,
+            date_published=row.date_published,
+            duration=None if row.duration is None else int(
+                row.duration.total_seconds()),
+            number_of_seasons=row.number_of_seasons,
+            number_of_episodes=row.number_of_episodes,
+            description=row.description,
+            image=row.image,
+            start_date=row.start_date,
+            end_date=row.end_date,
+            genres=list(genres),
+            countries=[CountryModel(code=code, title=title)
+                       for code, title in countries],
+            actors=[name for role, name in credits if role == "actor"],
+            directors=[name for role, name in credits if role == "director"],
+        )
 
     async def resolve_series_id(
         self,
